@@ -2149,7 +2149,7 @@ function famDraw(dt, inV) {
 }
 /* children grow up: people kingdoms only, called from people() */
 function famGrow(dt) {
-  for (const b of G.blds) { if (b.team !== ME || b.type !== 'house' || b.p < 1) continue; b.grw = Math.min(1, (b.grw || 0) + dt * (G.mood > 45 ? 1 : .4) * (1 + .25 * (b.lv - 1)) / 210); if (b.grw >= 1 && pop() < popMax()) { b.grw = 0; const d = famDoor(b), u = mkUnit('vill', ME, d.x, d.z + .4); if (!free(u.x, u.z)) unstick(u); u.yaw = PI / 4; toast('A child has grown up. You have a new villager!', 2); sfx('ready'); } }
+  for (const b of G.blds) { if (b.team !== ME || b.type !== 'house' || b.p < 1) continue; b.grw = Math.min(1, (b.grw || 0) + dt * (G.mood > 45 ? 1 : .4) * (1 + .25 * (b.lv - 1)) / 210); if (b.grw >= 1 && pop() < popMax() && roomV()) { b.grw = 0; const d = famDoor(b), u = mkUnit('vill', ME, d.x, d.z + .4); if (!free(u.x, u.z)) unstick(u); u.yaw = PI / 4; toast('A child has grown up. You have a new villager!', 2); sfx('ready'); } }
 }
 
 /* ============================================================
@@ -3631,11 +3631,13 @@ function newFriend(a, t, vas) {
 }
 /* he is angry: his army comes soon */
 function anger(a, t, secs) { as(a, () => { const r = G.P[a].rl; r.e = t; G.nextWave = Math.min(G.nextWave, secs); if (G.nextWave < 26) G.saidWave = G.wave; }); }
+/* the last enemy does not give up so easily: that would end the battle */
+const lastFoe = (a, side) => !G.P.some(p => p.i !== a && !p.out && p.side !== side);
 const DIP = {
   threat(F, me, f) { if (f > 1.25) { as(F.i, () => { G.nextWave += 60; }); lordMsg(ME, { f: F.i, x: 'Please, no war! My soldiers will stay at home.' }); toast(short(F.i) + ' is afraid. No attack for a while.', 2); } else if (f > .8) { lordMsg(ME, { f: F.i, x: 'Big words. Show me your army first.' }); toast(short(F.i) + ' is not afraid of you yet', 1); } else { anger(F.i, ME, 22); lordMsg(ME, { f: F.i, k: 'threat' }); toast('Your threat made ' + short(F.i) + ' angry. An army is coming!', 1); } },
   demand(F, me, f) { const n = Math.min(100, Math.floor(F.R.g / 10) * 10); if (f > 1.45 && n >= 30) { F.R.g -= n; giftCart(F.i, ME, 'g', n); as(F.i, () => { G.nextWave += 25; }); lordMsg(ME, { f: F.i, x: 'Take your ' + n + ' gold, and leave my land alone!' }); toast('A cart brings ' + n + ' gold from ' + short(F.i), 2); } else if (f > 1.45) lordMsg(ME, { f: F.i, x: 'I have no gold left. Look into my empty chests!' }); else if (f > .85) { lordMsg(ME, { f: F.i, x: 'Not one coin for you!' }); toast(short(F.i) + ' does not pay', 1); } else { anger(F.i, ME, 20); lordMsg(ME, { f: F.i, k: 'threat' }); toast(short(F.i) + ' answers with war!', 1); } },
-  peace(F, me, f) { if (me.R.g < 150) { toast('A gift of 150 gold is needed to offer friendship', 1); return sfx('no'), -1; } if (f > 1.35 || G.t > 420 && f > 1.1 && F.lord % 2) { me.R.g -= 150; F.R.g += 150; newFriend(F.i, ME); lordMsg(ME, { f: F.i, x: 'I accept your gift. From today we are friends!' }); toast(short(F.i) + ' is your friend now', 2); sfx('up'); } else { lordMsg(ME, { f: F.i, x: 'Friends? You are too weak to be my friend.' }); toast(short(F.i) + ' says no. Build a stronger army first.', 1); } },
-  vassal(F, me, f) { if (f > 1.9) { newFriend(F.i, ME, 1); lordMsg(ME, { f: F.i, x: 'You are the stronger king. I will serve you, my lord.' }); toast(short(F.i) + ' serves you now and pays gold every minute', 2); sfx('up'); } else { anger(F.i, ME, 14); lordMsg(ME, { f: F.i, k: 'attack' }); toast(short(F.i) + ' will never kneel. This is war!', 1); sfx('horn'); } },
+  peace(F, me, f) { if (me.R.g < 150) { toast('A gift of 150 gold is needed to offer friendship', 1); return sfx('no'), -1; } if (lastFoe(F.i, me.side) ? f > 2.6 : f > 1.35 || G.t > 420 && f > 1.1 && F.lord % 2) { me.R.g -= 150; F.R.g += 150; newFriend(F.i, ME); lordMsg(ME, { f: F.i, x: 'I accept your gift. From today we are friends!' }); toast(short(F.i) + ' is your friend now', 2); sfx('up'); } else { lordMsg(ME, { f: F.i, x: 'Friends? You are too weak to be my friend.' }); toast(short(F.i) + ' says no. Build a stronger army first.', 1); } },
+  vassal(F, me, f) { if (f > (lastFoe(F.i, me.side) ? 2.6 : 1.9)) { newFriend(F.i, ME, 1); lordMsg(ME, { f: F.i, x: 'You are the stronger king. I will serve you, my lord.' }); toast(short(F.i) + ' serves you now and pays gold every minute', 2); sfx('up'); } else { anger(F.i, ME, 14); lordMsg(ME, { f: F.i, k: 'attack' }); toast(short(F.i) + ' will never kneel. This is war!', 1); sfx('horn'); } },
   war(F) { const l = own().filter(u => fighter(u) && !u.wl && !u.rf && !u.sick), c = castle(F.i); if (!l.length || !c) { toast('You have no free soldiers', 1); return sfx('no'), -1; } for (const u of l) { u.path = null; u.tgt = null; u.wall = null; u.task = { k: 'attack', e: c }; } anger(F.i, ME, 30); toast(l.length + (l.length > 1 ? ' soldiers march' : ' soldier marches') + ' against ' + short(F.i), 2); sfx('horn'); }
 };
 lordAct = (f => function (op, a = 0, b = 0) {
@@ -3658,7 +3660,7 @@ enemyAI = (f => dt => {
   if (r.pay && G.t > r.pay.till) { const h = G.P[r.pay.to]; if (r.pay.k === 'pay' && !h.out && foe(ME, h.i)) { anger(ME, h.i, 20); toastTo(h.i, short(ME) + ' did not get the gold. An army is coming!'); } r.pay = null; }
   if (G.t < 200 || G.over || (r.ak = (r.ak || 60 + rnd(90)) - d) > 0) return; r.ak = 150 + rnd(140);
   const h = foesH(ME)[0]; if (!h || h.req) return; const v = fear(ME, h.i), ask = (k, x) => { G.reqN = (G.reqN || 0) + 1; h.req = { id: G.reqN, f: ME, k, till: G.t + 26 }; r.pay = { to: h.i, till: G.t + 26, k }; lordMsg(h.i, { f: ME, x, q: k, id: h.req.id }); };
-  if (v > 1.7) ask('friend', 'Your army is strong. Let us stop this war and be friends.'); else if (v < 1 && G.nextWave > 30 && h.R.g >= 60) ask('pay', 'Pay me 100 gold, or my army marches to your castle!');
+  const la = lastFoe(ME, h.side); if (v > (la ? 3 : 1.7)) ask('friend', la ? 'My army is broken. End this war, and I will stand on your side.' : 'Your army is strong. Let us stop this war and be friends.'); else if (v < 1 && G.nextWave > 30 && h.R.g >= 60) ask('pay', 'Pay me 100 gold, or my army marches to your castle!');
 })(enemyAI);
 const toastTo = (t, x) => as(t, () => toast(x, 1));
 reqStep = (f => me => { const q = me.req, t = q && (q.k === 'pay' || q.k === 'friend'); if (t && !(G.t > q.till || G.P[q.f].out)) { const s = me.req; me.req = null; f(me); me.req = s; } else f(me); })(reqStep);
@@ -3666,10 +3668,16 @@ reqStep = (f => me => { const q = me.req, t = q && (q.k === 'pay' || q.k === 'fr
 allyUI = (f => force => {
   f(force); const e = $('#allyp'); if (!e.classList.contains('on')) return; const l = G.P.filter(p => p.i !== LOC && p.bot && !p.out && p.side !== G.P[LOC].side); const hd = e.querySelector('h3'); setT(hd, friendsL().length ? 'Your friends' : l.length ? 'Other kings' : 'Your friends');
   if (!e.querySelector('.fo') && l.length) { const B = (o, t, i, y) => `<button class="rb${y ? ' y' : ''}" data-ask="${o},${i}">${t}</button>`; e.insertAdjacentHTML('beforeend', '<div class="fo">' + (friendsL().length ? '<h3 class="fh">Other kings</h3>' : '') + l.map(p => `<div class="ar" data-i="${p.i}" style="--c:${TC[p.i]}">${faceHTML(p.i)}<div><b></b><div class="tg"><i></i><span></span></div></div><div class="go4">${B('threat', 'Threaten', p.i)}${B('demand', 'Demand gold', p.i)}${B('peace', 'Friendship, 150 gold', p.i)}${B('vassal', 'Serve me!', p.i)}${B('war', 'Attack now', p.i, 1)}</div></div>`).join('') + '</div>'); }
-  e.querySelectorAll('.ar').forEach(r => { const p = G.P[+r.dataset.i], c = castle(p.i), fo = p.side !== G.P[LOC].side; if (p.out || !c) return; const v = fear(p.i, LOC); if (fo) setT(r.querySelector('.tg span'), 'Castle level ' + c.lv + ', ' + men(p.i).length + ' soldiers. ' + (v > 1.9 ? 'Afraid of you!' : v > 1.25 ? 'You are stronger' : v > .8 ? 'As strong as you' : 'Stronger than you')); else if (p.vas === LOC) setT(r.querySelector('.tg span'), 'Serves you and pays gold, ' + men(p.i).length + ' soldiers'); });
+  e.querySelectorAll('.ar').forEach(r => { const p = G.P[+r.dataset.i], c = castle(p.i), fo = p.side !== G.P[LOC].side; if (p.out || !c) return; const v = fear(p.i, LOC); if (fo) setT(r.querySelector('.tg span'), 'Castle level ' + c.lv + ', ' + men(p.i).length + ' soldiers. ' + (v > (lastFoe(p.i, G.P[LOC].side) ? 2.6 : 1.9) ? 'Afraid of you!' : v > 1.25 ? 'You are stronger' : v > .8 ? 'As strong as you' : 'Stronger than you')); else if (p.vas === LOC) setT(r.querySelector('.tg span'), 'Serves you and pays gold, ' + men(p.i).length + ' soldiers'); });
 })(allyUI);
 
 startLevel = (f => (i, o) => { f(i, o); cls(document.documentElement, 'nh', NET.on && NET.host); })(startLevel);
+
+/* villagers who come by themselves leave room for soldiers */
+const roomV = () => own('vill').length < Math.max(16, popMax() * .6);
+newcomer = (f => () => { if (roomV()) f(); })(newcomer);
+/* a very long war must end: castles and walls of everybody get weaker after 25 minutes */
+hurt = (f => (e, d, src) => f(e, e.bld && G.t > 1500 && (e.type === 'castle' || e.type === 'wall' || e.type === 'gate' || e.type === 'tower') ? d * (1 + Math.min(1.5, (G.t - 1500) / 700)) : d, src))(hurt);
 
 
 /* ============================================================
